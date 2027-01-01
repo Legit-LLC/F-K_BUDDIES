@@ -10,6 +10,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,8 +25,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
-/** The tube plus lean with the phone, tap ripple and drop-in splash. */
+/** The tube plus lean with the phone, tap ripple, drop-in splash and ingredient chips. */
 @Composable
 fun LiveTube(pattern: Int, drops: Int, fill: Float, doodle: String) {
     val context = LocalContext.current
@@ -53,31 +58,55 @@ fun LiveTube(pattern: Int, drops: Int, fill: Float, doodle: String) {
             fall.animateTo(1f, tween(900, easing = FastOutLinearInEasing))
         }
     }
-    Box(
-        Modifier.size(140.dp, 240.dp)
-            .graphicsLayer { rotationZ = angle }
-            .pointerInput(Unit) {
-                detectTapGestures {
-                    tap = it
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    scope.launch { ripple.snapTo(0f); ripple.animateTo(1f, tween(600)) }
+    // The Lab saves before redrawing, so the saved tube matches what is on screen.
+    val tube = remember(drops, pattern) {
+        context.getSharedPreferences("vault", 0).getString("s", null)?.let { JSONObject(it).getJSONObject("tube") }
+    }
+    val list = tube?.getJSONArray("drops")?.let { a -> List(a.length()) { a.getJSONObject(it) } } ?: emptyList()
+    var picked by remember(pattern) { mutableIntStateOf(-1) }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row {
+            Box(
+                Modifier.size(140.dp, 240.dp)
+                    .graphicsLayer { rotationZ = angle }
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            tap = it
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            scope.launch { ripple.snapTo(0f); ripple.animateTo(1f, tween(600)) }
+                        }
+                    },
+                contentAlignment = Alignment.TopCenter
+            ) {
+                OozeTube(pattern, drops, fill)
+                Canvas(Modifier.matchParentSize()) {
+                    val p = ripple.value
+                    if (p < 1f) repeat(3) {
+                        drawCircle(Color.White.copy(alpha = 1f - p), p * (30f + it * 30f), tap, style = Stroke(4f))
+                    }
+                    val f = fall.value
+                    if (f > .7f && f < 1f) {
+                        val s = (f - .7f) / .3f
+                        val surface = Offset(size.width / 2, size.height * (1 - fill))
+                        drawCircle(Color.White.copy(alpha = 1f - s), s * size.width * .6f, surface)
+                    }
                 }
-            },
-        contentAlignment = Alignment.TopCenter
-    ) {
-        OozeTube(pattern, drops, fill)
-        Canvas(Modifier.matchParentSize()) {
-            val p = ripple.value
-            if (p < 1f) repeat(3) {
-                drawCircle(Color.White.copy(alpha = 1f - p), p * (30f + it * 30f), tap, style = Stroke(4f))
+                if (fall.value < .75f) Text(doodle, Modifier.offset(y = (fall.value * 240f * (1 - fill)).dp), style = MaterialTheme.typography.headlineMedium)
             }
-            val f = fall.value
-            if (f > .7f && f < 1f) {
-                val s = (f - .7f) / .3f
-                val surface = Offset(size.width / 2, size.height * (1 - fill))
-                drawCircle(Color.White.copy(alpha = 1f - s), s * size.width * .6f, surface)
+            Column(Modifier.height(240.dp).verticalScroll(rememberScrollState())) {
+                list.forEachIndexed { i, d ->
+                    val first = words(d.getString("words")).firstOrNull() ?: ""
+                    TextButton({ picked = if (picked == i) -1 else i }) { Text(doodle(first)) }
+                }
             }
         }
-        if (fall.value < .75f) Text(doodle, Modifier.offset(y = (fall.value * 240f * (1 - fill)).dp), style = MaterialTheme.typography.headlineMedium)
+        list.getOrNull(picked)?.let { d ->
+            val change = delta(d.getString("words"), tube!!.getString("id"))
+            val top = change.indices.maxByOrNull { abs(change[it]) } ?: 0
+            val stat = listOf("Volatility", "Mass", "Mutation", "Color", "Aggression", "Anomaly")[top]
+            val amount = change[top].roundToInt()
+            Text("Contributed by ${d.getString("by")} • $stat ${if (amount > 0) "+" else ""}$amount")
+        }
     }
 }

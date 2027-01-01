@@ -1,10 +1,7 @@
 # Remaining features
 
-Done: 1 (doodle keywords), 2 (500 ooze patterns), 3 (tap, drop-in, tilt)
+Done: 1 (doodle keywords), 2 (500 ooze patterns), 3 (tap, drop-in, tilt), 4 (ingredient chips)
 
-Rule change in progress: 3 drops per player per day. Works on one phone; drop codes still allow one per day.
-
-4. Ingredient chips with contributor and mutagen delta
 5. Three incubator slots
 6. Richer vitals clues, three visual stages
 7. Hatch shatter and neon flash

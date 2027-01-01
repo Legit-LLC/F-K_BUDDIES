@@ -24,9 +24,6 @@ import java.util.zip.CRC32
 
 fun today() = LocalDate.now().toString()
 
-/** One drop per tube per calendar day. */
-fun droppedToday(drops: JSONArray) = (0 until drops.length()).any { drops.getJSONObject(it).optString("day") == today() }
-
 class HubActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,7 +103,7 @@ fun Tools(context: Context) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
         val tube = state.getJSONObject("tube")
         Text("PLAY APART", style = MaterialTheme.typography.titleLarge)
-        Text("1. Send your invite. 2. Your buddy pastes it below, types words and sends the drop code back. 3. Paste that code below. One drop per day.")
+        Text("1. Send your invite. 2. Your buddy pastes it below, types words and sends the drop code back. 3. Paste that code below. 3 drops per player per day.")
         Button({ send("FBT|" + tube.getString("id")) }) { Text("SEND MY INVITE") }
         OutlinedTextField(input, { input = it }, label = { Text("Paste invite, drop code or backup") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
         val code = input.trim()
@@ -128,9 +125,13 @@ fun Tools(context: Context) {
                         require(p[1] == tube.getString("id")) { "That code is for another tube" }
                         require(drops.length() < SLOTS) { "Tube is full" }
                         require((0 until drops.length()).none { drops.getJSONObject(it).optString("code") == code }) { "Already added" }
-                        require(!droppedToday(drops)) { "Today's drop is taken. Add this code tomorrow." }
                         val (by, w) = String(Base64.decode(p[2], Base64.URL_SAFE)).split("\n", limit = 2)
-                        drops.put(JSONObject().put("by", by).put("words", w).put("code", code).put("day", today()))
+                        val used = (0 until drops.length()).count {
+                            val d = drops.getJSONObject(it)
+                            d.optString("day") == today() && d.optString("by").equals(by.trim(), true)
+                        }
+                        require(used < 3) { "$by has used 3 drops today. Add this code tomorrow." }
+                        drops.put(JSONObject().put("by", by.trim()).put("words", w).put("code", code).put("day", today()))
                         save()
                         "Drop added"
                     } else {
