@@ -1,8 +1,7 @@
 # Remaining features
 
-Done: 1 (doodle keywords), 2 (500 ooze patterns), 3 (tap, drop-in, tilt), 4 (ingredient chips)
+Done: 1 (doodle keywords), 2 (500 ooze patterns), 3 (tap, drop-in, tilt), 4 (ingredient chips), 5 (three incubator slots)
 
-5. Three incubator slots
 6. Richer vitals clues, three visual stages
 7. Hatch shatter and neon flash
 8. Lab report from the full trait table

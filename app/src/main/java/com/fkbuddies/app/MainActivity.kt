@@ -9,9 +9,6 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,16 +16,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
-import kotlin.math.*
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,15 +30,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+const val INCUBATOR_SLOTS = 3
 private const val DROPS_PER_DAY = 3
-private val tiers = listOf("Standard", "Mutated", "Unstable", "Apex", "Defect")
-private val tierColors = listOf(Color.LightGray, Color(0xFF39FF14), Color(0xFFB04CFF), Color(0xFFFFD700), Color(0xFFFF1744))
 private val reagents = listOf("moist", "angry", "toaster", "lava", "goblin", "pickle", "void", "frog", "static", "gravy", "tooth", "neon")
 private val tone by lazy { ToneGenerator(AudioManager.STREAM_MUSIC, 60) }
-private fun beep(type: Int) { runCatching { tone.startTone(type, 120) } }
+internal fun beep(type: Int) { runCatching { tone.startTone(type, 120) } }
 
-private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
-private fun JSONObject.vectors() = getJSONArray("v").let { a -> List(6) { a.getDouble(it).toFloat() } }
+internal fun JSONArray.objects() = List(length()) { getJSONObject(it) }
+internal fun JSONObject.vectors() = getJSONArray("v").let { a -> List(6) { a.getDouble(it).toFloat() } }
 
 private fun newTube(n: Int): JSONObject {
     val id = UUID.randomUUID().toString()
@@ -131,116 +123,12 @@ private fun Lab(state: JSONObject, version: Int, save: () -> Unit) {
         }, enabled = words(text).isNotEmpty() && left(who) > 0) { Text("ADD DROP") }
         TextButton({ drop("Lab", reagents.shuffled().take(3).joinToString(" ")) }, enabled = left("Lab") > 0) { Text("NO FRIEND TODAY? ADD LAB REAGENT") }
     } else {
-        val busy = state.getJSONArray("inc").length() > 0
+        val full = state.getJSONArray("inc").length() >= INCUBATOR_SLOTS
         Button({
             state.getJSONArray("inc").put(tube)
             state.put("tube", newTube(tube.getInt("n") + 1))
             save()
-        }, enabled = !busy) { Text(if (busy) "INCUBATOR BUSY" else "PLACE IN INCUBATOR (3 DAYS)") }
+        }, enabled = !full) { Text(if (full) "ALL $INCUBATOR_SLOTS SLOTS BUSY" else "PLACE IN INCUBATOR (3 DAYS)") }
     }
     drops.objects().reversed().forEach { d -> Text(words(d.getString("words")).joinToString("") { doodle(it) } + "  " + d.getString("by")) }
-}
-
-@Composable
-private fun Incubator(state: JSONObject, version: Int, save: () -> Unit) {
-    val view = LocalView.current
-    var cracks by remember { mutableIntStateOf(0) }
-    val inc = state.getJSONArray("inc")
-    if (inc.length() == 0) { Text("Incubator empty. Fill a tube in the LAB."); return }
-    val t = inc.getJSONObject(0)
-    val done = t.optLong("done")
-    val left = (HATCH_MS - done).coerceAtLeast(0) / 1000
-    val day = (done / 86_400_000L).toInt().coerceAtMost(2)
-    var v = baseVectors(t.getInt("pattern"))
-    t.getJSONArray("drops").objects().forEach { d -> v = v.zip(delta(d.getString("words"), t.getString("id"))) { a, b -> a + b } }
-    Text(listOf("Day 1: Settling", "Day 2: Gestating", "Day 3: Critical")[day])
-    val shake = if (cracks > 0) (if (cracks % 2 == 0) -10 else 10) * cracks else if (day == 2 && left % 4 == 0L) 6 else 0
-    Box(Modifier.offset(x = shake.dp)) { OozeTube(t.getInt("pattern"), t.getJSONArray("drops").length(), .8f) }
-    if (left > 0) {
-        Text("%02d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60), style = MaterialTheme.typography.displaySmall)
-        val seen = t.optInt("seen", -1)
-        Button({ t.put("seen", day); beep(ToneGenerator.TONE_PROP_BEEP2); save() }, enabled = seen != day) { Text("CHECK VITALS") }
-        if (seen == day) {
-            val (what, x) = listOf("Instability" to v[0], "Body mass" to v[1], "Aggression" to v[4])[day]
-            Text("Telemetry: $what reading is ${if (x > 128) "elevated" else "low"}.")
-        }
-        if (BuildConfig.DEBUG) TextButton({ t.put("done", done + 86_400_000L); save() }) { Text("DEBUG: +24h") }
-    } else {
-        Button({
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            if (cracks < 2) {
-                cracks++
-                beep(ToneGenerator.TONE_PROP_ACK)
-            } else {
-                cracks = 0
-                beep(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD)
-                val recipe = t.getJSONArray("drops").objects().joinToString("\n") { it.getString("by") + ": " + it.getString("words") }
-                state.getJSONArray("cards").put(JSONObject().put("n", t.getInt("n")).put("v", JSONArray(v.map { it.toDouble() })).put("recipe", recipe).put("date", today()))
-                inc.remove(0)
-                save()
-            }
-        }) { Text(if (cracks == 0) "CRACK OPEN" else "CRACK AGAIN (${3 - cracks})") }
-    }
-}
-
-@Composable
-private fun Collection(state: JSONObject, version: Int) {
-    var filter by remember { mutableStateOf("All") }
-    var rarest by remember { mutableStateOf(false) }
-    var hide by remember { mutableStateOf(false) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-        (listOf("All") + tiers).forEach { f -> FilterChip(filter == f, { filter = f }, { Text(f) }) }
-    }
-    Row {
-        TextButton({ rarest = !rarest }) { Text(if (rarest) "SORT: RAREST" else "SORT: NEWEST") }
-        TextButton({ hide = !hide }) { Text(if (hide) "SHOW WORDS" else "HIDE WORDS") }
-    }
-    var cards = state.getJSONArray("cards").objects().reversed()
-    if (filter != "All") cards = cards.filter { rarity(it.vectors()) == filter }
-    if (rarest) cards = cards.sortedByDescending { tiers.indexOf(rarity(it.vectors())) }
-    if (cards.isEmpty()) Text("No specimens here yet.")
-    cards.forEach { c ->
-        key(c.getInt("n")) {
-            val v = c.vectors()
-            val tier = rarity(v)
-            var back by remember { mutableStateOf(false) }
-            Card(onClick = { back = !back }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(3.dp, tierColors[tiers.indexOf(tier)])) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(speciesName(v, c.getInt("n")), style = MaterialTheme.typography.titleLarge)
-                    Text(tier.uppercase(), color = tierColors[tiers.indexOf(tier)])
-                    if (back) {
-                        val dna = sha(v.joinToString() + c.getInt("n")).take(6).joinToString("") { "%02X".format(it) }
-                        Text("Tube #${c.getInt("n")} • Hatched ${c.optString("date", "unknown")} • DNA $dna")
-                        val recipe = c.getString("recipe")
-                        Text(if (hide) recipe.lines().joinToString("\n") { it.substringBefore(":") + ": ███" } else recipe)
-                    } else {
-                        Creature(v)
-                        Text(listOf("VOL", "MAS", "MUT", "COL", "AGG", "ANO").zip(v) { n, x -> "$n ${x.toInt()}" }.joinToString("  "), style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Offline portrait: MAS = size, MUT = eyes, AGG = spikes, COL = hue, ANO = floating bits. */
-@Composable
-private fun Creature(raw: List<Float>) {
-    val v = raw.map { it.coerceIn(0f, 255f) / 255f }
-    Canvas(Modifier.size(200.dp)) {
-        val r = size.width * (.18f + v[1] * .18f)
-        val color = Color.hsv(v[3] * 330, .75f, .9f)
-        fun ring(a: Double, d: Float) = center + Offset(cos(a).toFloat() * d, sin(a).toFloat() * d)
-        val spikes = 5 + (v[0] * 12).toInt()
-        repeat(spikes) { drawLine(color, center, ring(it * 2 * PI / spikes, r * (1 + v[4] * .6f)), 8f) }
-        drawCircle(color, r)
-        val eyes = 1 + (v[2] * 5).toInt()
-        repeat(eyes) {
-            val p = center + Offset((it - (eyes - 1) / 2f) * r * .32f, -r * .25f + it % 2 * r * .2f)
-            drawCircle(Color.White, r * .15f, p)
-            drawCircle(Color.Black, r * .07f, p)
-        }
-        drawArc(Color.Black, 10f, 160f, false, center + Offset(-r / 2, 0f), Size(r, r * .55f), style = Stroke(7f))
-        repeat((v[5] * 6).toInt()) { drawCircle(color.copy(alpha = .6f), 9f, ring(it * 1.9, r * 1.5f)) }
-    }
 }
