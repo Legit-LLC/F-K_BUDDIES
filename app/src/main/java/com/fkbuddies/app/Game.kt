@@ -3,7 +3,7 @@ package com.fkbuddies.app
 import java.security.MessageDigest
 import kotlin.math.sqrt
 
-const val SLOTS = 3
+const val SLOTS = 33
 const val HATCH_MS = 72 * 3_600_000L
 
 fun sha(s: String): IntArray = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).map { it.toInt() and 255 }.toIntArray()
@@ -20,6 +20,8 @@ fun delta(raw: String, tubeId: String): List<Float> {
     val c = sha("CAT:" + w.getOrElse(2) { "_3" })
     val all = sha(w.joinToString(" ") + ":" + tubeId)
     fun s(x: Int, weight: Float) = (x - 128) * weight
+    // Balance: scaled so a full tube spreads stats the same for any SLOTS value.
+    val scale = .5f * sqrt(3f / SLOTS)
     return listOf(
         s(a[0], .6f) + s(c[0], 1.2f) * .35f,
         s(a[1], .6f) + s(b[1], .8f) * .45f,
@@ -27,7 +29,7 @@ fun delta(raw: String, tubeId: String): List<Float> {
         s(a[3], .6f) + s(all[3], .5f),
         s(b[4], .8f) + s(c[4], 1.2f) * .4f,
         s(all[0] xor c[5], 1.1f)
-    ).map { it * .5f } // balance: full strength makes most hatches Defect
+    ).map { it * scale }
 }
 
 fun rarity(v: List<Float>): String {
