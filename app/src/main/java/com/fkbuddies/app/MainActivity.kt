@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val DROPS_PER_DAY = 3
 private val tiers = listOf("Standard", "Mutated", "Unstable", "Apex", "Defect")
 private val tierColors = listOf(Color.LightGray, Color(0xFF39FF14), Color(0xFFB04CFF), Color(0xFFFFD700), Color(0xFFFF1744))
 private val reagents = listOf("moist", "angry", "toaster", "lava", "goblin", "pickle", "void", "frog", "static", "gravy", "tooth", "neon")
@@ -102,20 +103,22 @@ private fun Lab(state: JSONObject, version: Int, save: () -> Unit) {
     val view = LocalView.current
     var name by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
+    fun left(by: String) = DROPS_PER_DAY - drops.objects().count { it.optString("day") == today() && it.optString("by").equals(by, true) }
     fun drop(by: String, recipe: String) {
-        if (droppedToday(drops)) return
+        if (left(by) <= 0 || drops.length() >= SLOTS) return
         drops.put(JSONObject().put("by", by).put("words", recipe).put("day", today()))
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         beep(ToneGenerator.TONE_PROP_BEEP)
         save()
     }
+    val last = if (drops.length() == 0) "" else words(drops.getJSONObject(drops.length() - 1).getString("words")).joinToString("") { doodle(it) }
     Text("TUBE #${tube.getInt("n")} • PATTERN ${tube.getInt("pattern")} • ${drops.length()}/$SLOTS")
     LinearProgressIndicator(progress = { drops.length().toFloat() / SLOTS }, modifier = Modifier.fillMaxWidth())
-    OozeTube(tube.getInt("pattern"), drops.length(), .15f + .75f * drops.length() / SLOTS)
-    if (drops.length() < SLOTS && droppedToday(drops)) {
-        Text("This tube got today's drop. Come back tomorrow.")
-    } else if (drops.length() < SLOTS) {
+    LiveTube(tube.getInt("pattern"), drops.length(), .15f + .75f * drops.length() / SLOTS, last)
+    if (drops.length() < SLOTS) {
+        val who = name.trim().ifBlank { "Anon" }
         OutlinedTextField(name, { name = it.take(20) }, label = { Text("Who's dropping?") }, singleLine = true)
+        Text("$who: ${left(who).coerceAtLeast(0)} of $DROPS_PER_DAY drops left today")
         OutlinedTextField(text, { text = it.take(74) }, label = { Text("Up to 3 words") }, singleLine = true)
         if (words(text).isNotEmpty()) {
             val h = sha(words(text).joinToString(" ") + ":" + tube.getString("id"))
@@ -123,10 +126,10 @@ private fun Lab(state: JSONObject, version: Int, save: () -> Unit) {
             Text("Resulting Mutagen: #${(h[0] * 256 + h[1]) % 1000} ($kind)")
         }
         Button({
-            drop(name.ifBlank { "Anon" }, words(text).joinToString(" "))
-            name = ""; text = ""
-        }, enabled = words(text).isNotEmpty()) { Text("ADD DROP") }
-        TextButton({ drop("Lab", reagents.shuffled().take(3).joinToString(" ")) }) { Text("NO FRIEND TODAY? ADD LAB REAGENT") }
+            drop(who, words(text).joinToString(" "))
+            text = ""
+        }, enabled = words(text).isNotEmpty() && left(who) > 0) { Text("ADD DROP") }
+        TextButton({ drop("Lab", reagents.shuffled().take(3).joinToString(" ")) }, enabled = left("Lab") > 0) { Text("NO FRIEND TODAY? ADD LAB REAGENT") }
     } else {
         val busy = state.getJSONArray("inc").length() > 0
         Button({
