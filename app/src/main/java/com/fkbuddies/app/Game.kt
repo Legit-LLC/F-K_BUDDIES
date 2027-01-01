@@ -48,16 +48,27 @@ fun speciesName(v: List<Float>, serial: Int): String {
     fun pick(list: String, x: Float) = list.split(" ").let { it[x.toInt().coerceIn(0, 255) % it.size] }
     return pick("Vex Slur Gloop Zyg Krag Blor Mut Scab Nyx Fizz Pulp Chum", v[0]) +
         pick("o a i or al ub ix ul ek oo ax um", v[2]) +
-        pick("ling pod maw blob rex fiend mite spawn cyst droid freak oid", v[4]) + "-" + serial
+        pick("ling pod maw blob rex fiend mite spawn cyst droid freak oid", v[4]) + "-" + serial.toString().padStart(3, '0')
 }
 
 private val doodles = mapOf(
-    "🥛" to "milk cow cream cheese udder semen", "🔥" to "hot fire flame lava spicy burn",
-    "⚡" to "zap shock bolt spark lightning", "💩" to "poop turd fart snot puke",
-    "☠️" to "acid poison venom toxic nuke", "🗡️" to "knife blade sword gun spike",
-    "🍕" to "pizza taco burger beer vodka", "🛸" to "space alien void ghost demon",
-    "🐛" to "worm roach spider frog rat mold"
-)
+    "🥛" to "milk cow cream cheese udder yogurt butter semen cum jizz nut",
+    "🔥" to "hot fire flame lava spicy burn hell sun pepper chili",
+    "⚡" to "zap shock bolt spark volt taser lightning battery",
+    "💩" to "poop turd fart snot booger puke vomit barf mucus",
+    "☠️" to "acid bleach poison venom toxic radioactive nuke meth",
+    "🗡️" to "knife blade sword gun spike glass razor chainsaw",
+    "🍕" to "pizza taco burger fries beer vodka sugar soda",
+    "🛸" to "space alien void ghost demon angel laser star",
+    "🐛" to "worm roach spider frog rat bat mold fungus"
+).mapValues { it.value.split(" ") }
 
-fun doodle(word: String): String = doodles.entries.firstOrNull { word.trim('!', '.', ',', '?') in it.value.split(" ") }?.key
-    ?: listOf("🧪", "🫧", "🧫", "🦠", "👁️", "🦴")[sha(word)[0] % 6]
+private val spare = listOf("🧪", "🫧", "🧫", "🦠", "👁️", "🦴", "🧠", "🌀", "🧲", "🪣")
+
+/** Exact match first, then a prefix match for keys of 4+ letters ("flames", "spiders"). */
+fun doodle(word: String): String {
+    val w = word.trim('!', '.', ',', '?')
+    val hit = doodles.entries.firstOrNull { w in it.value }
+        ?: doodles.entries.firstOrNull { e -> e.value.any { it.length >= 4 && w.startsWith(it) } }
+    return hit?.key ?: spare[sha(w)[0] % spare.size]
+}
