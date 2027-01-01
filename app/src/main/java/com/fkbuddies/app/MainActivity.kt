@@ -9,7 +9,6 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
@@ -112,7 +111,7 @@ private fun Lab(state: JSONObject, version: Int, save: () -> Unit) {
     }
     Text("TUBE #${tube.getInt("n")} • PATTERN ${tube.getInt("pattern")} • ${drops.length()}/$SLOTS")
     LinearProgressIndicator(progress = { drops.length().toFloat() / SLOTS }, modifier = Modifier.fillMaxWidth())
-    Tube(tube.getInt("pattern") + drops.length() * 47, .15f + .75f * drops.length() / SLOTS)
+    OozeTube(tube.getInt("pattern"), drops.length(), .15f + .75f * drops.length() / SLOTS)
     if (drops.length() < SLOTS && droppedToday(drops)) {
         Text("This tube got today's drop. Come back tomorrow.")
     } else if (drops.length() < SLOTS) {
@@ -140,22 +139,6 @@ private fun Lab(state: JSONObject, version: Int, save: () -> Unit) {
 }
 
 @Composable
-private fun Tube(seed: Int, fill: Float) {
-    val phase by rememberInfiniteTransition(label = "").animateFloat(0f, 1f, infiniteRepeatable(tween(3000, easing = LinearEasing)), label = "")
-    val color = Color.hsv((seed * 137f) % 360, .8f, .95f)
-    Canvas(Modifier.size(140.dp, 240.dp)) {
-        val top = size.height * (1 - fill)
-        val radius = CornerRadius(size.width / 3)
-        drawRoundRect(color.copy(alpha = .8f), Offset(0f, top), Size(size.width, size.height - top), radius)
-        repeat(12) { i ->
-            val rise = (phase + i / 12f) % 1f
-            drawCircle(Color.White.copy(alpha = .4f), 4f + i % 4 * 3, Offset(size.width * (.15f + (i * .29f) % .7f), size.height - rise * (size.height - top)))
-        }
-        drawRoundRect(Color.White, cornerRadius = radius, style = Stroke(6f))
-    }
-}
-
-@Composable
 private fun Incubator(state: JSONObject, version: Int, save: () -> Unit) {
     val view = LocalView.current
     var cracks by remember { mutableIntStateOf(0) }
@@ -169,7 +152,7 @@ private fun Incubator(state: JSONObject, version: Int, save: () -> Unit) {
     t.getJSONArray("drops").objects().forEach { d -> v = v.zip(delta(d.getString("words"), t.getString("id"))) { a, b -> a + b } }
     Text(listOf("Day 1: Settling", "Day 2: Gestating", "Day 3: Critical")[day])
     val shake = if (cracks > 0) (if (cracks % 2 == 0) -10 else 10) * cracks else if (day == 2 && left % 4 == 0L) 6 else 0
-    Box(Modifier.offset(x = shake.dp)) { Tube(t.getInt("pattern"), .8f) }
+    Box(Modifier.offset(x = shake.dp)) { OozeTube(t.getInt("pattern"), t.getJSONArray("drops").length(), .8f) }
     if (left > 0) {
         Text("%02d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60), style = MaterialTheme.typography.displaySmall)
         val seen = t.optInt("seen", -1)

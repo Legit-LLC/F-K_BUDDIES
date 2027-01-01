@@ -1,8 +1,7 @@
 # Remaining features
 
-Done: 1 (full doodle keyword list)
+Done: 1 (doodle keywords), 2 (500 ooze patterns)
 
-2. 500 ooze patterns: color harmonies, 8 swirl styles, viscosity
 3. Tube tap ripple, drop-in animation, tilt
 4. Ingredient chips with contributor and mutagen delta
 5. Three incubator slots
