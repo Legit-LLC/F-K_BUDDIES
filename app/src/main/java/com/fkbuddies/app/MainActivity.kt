@@ -93,11 +93,13 @@ private fun Lab(state: JSONObject, version: Int, save: () -> Unit) {
     Text("TUBE #${tube.getInt("n")} • PATTERN ${tube.getInt("pattern")} • ${drops.length()}/$SLOTS")
     Tube(tube.getInt("pattern") + drops.length() * 47, (drops.length() + 1f) / (SLOTS + 1))
     drops.objects().forEach { d -> Text(words(d.getString("words")).joinToString("") { doodle(it) } + "  " + d.getString("by")) }
-    if (drops.length() < SLOTS) {
+    if (drops.length() < SLOTS && droppedToday(drops)) {
+        Text("This tube got today's drop. Come back tomorrow.")
+    } else if (drops.length() < SLOTS) {
         OutlinedTextField(name, { name = it.take(20) }, label = { Text("Who's dropping?") }, singleLine = true)
         OutlinedTextField(text, { text = it.take(74) }, label = { Text("Up to 3 words") }, singleLine = true)
         Button({
-            drops.put(JSONObject().put("by", name.ifBlank { "Anon" }).put("words", words(text).joinToString(" ")))
+            if (!droppedToday(drops)) drops.put(JSONObject().put("by", name.ifBlank { "Anon" }).put("words", words(text).joinToString(" ")).put("day", today()))
             name = ""; text = ""; save()
         }, enabled = words(text).isNotEmpty()) { Text("ADD DROP") }
     } else {

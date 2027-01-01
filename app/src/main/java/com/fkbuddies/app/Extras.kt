@@ -18,8 +18,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 import java.util.UUID
 import java.util.zip.CRC32
+
+fun today() = LocalDate.now().toString()
+
+/** One drop per tube per calendar day. */
+fun droppedToday(drops: JSONArray) = (0 until drops.length()).any { drops.getJSONObject(it).optString("day") == today() }
 
 class HubActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,7 +106,7 @@ fun Tools(context: Context) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
         val tube = state.getJSONObject("tube")
         Text("PLAY APART", style = MaterialTheme.typography.titleLarge)
-        Text("1. Send your invite. 2. Your buddy pastes it below, types words and sends the drop code back. 3. Paste that code below.")
+        Text("1. Send your invite. 2. Your buddy pastes it below, types words and sends the drop code back. 3. Paste that code below. One drop per day.")
         Button({ send("FBT|" + tube.getString("id")) }) { Text("SEND MY INVITE") }
         OutlinedTextField(input, { input = it }, label = { Text("Paste invite, drop code or backup") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
         val code = input.trim()
@@ -122,8 +128,9 @@ fun Tools(context: Context) {
                         require(p[1] == tube.getString("id")) { "That code is for another tube" }
                         require(drops.length() < SLOTS) { "Tube is full" }
                         require((0 until drops.length()).none { drops.getJSONObject(it).optString("code") == code }) { "Already added" }
+                        require(!droppedToday(drops)) { "Today's drop is taken. Add this code tomorrow." }
                         val (by, w) = String(Base64.decode(p[2], Base64.URL_SAFE)).split("\n", limit = 2)
-                        drops.put(JSONObject().put("by", by).put("words", w).put("code", code))
+                        drops.put(JSONObject().put("by", by).put("words", w).put("code", code).put("day", today()))
                         save()
                         "Drop added"
                     } else {
@@ -134,8 +141,7 @@ fun Tools(context: Context) {
                         save()
                         "Backup restored"
                     }
-                }.getOrElse { it.message ?: "Not a valid code" }
-                input = ""
+                }.onSuccess { input = "" }.getOrElse { it.message ?: "Not a valid code" }
             }, enabled = code.isNotEmpty()) { Text("ADD DROP / RESTORE BACKUP") }
         }
         Text(msg)
