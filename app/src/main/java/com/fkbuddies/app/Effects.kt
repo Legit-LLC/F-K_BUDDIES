@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,7 +30,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** The tube plus lean with the phone, tap ripple, drop-in splash and ingredient chips. */
+/** The tube plus chat bubble, lean, tap ripple, drop-in drawings and ingredient chips. */
 @Composable
 fun LiveTube(pattern: Int, drops: Int, fill: Float, doodle: String) {
     val context = LocalContext.current
@@ -55,7 +56,7 @@ fun LiveTube(pattern: Int, drops: Int, fill: Float, doodle: String) {
         seen = drops
         if (added) {
             fall.snapTo(0f)
-            fall.animateTo(1f, tween(900, easing = FastOutLinearInEasing))
+            fall.animateTo(1f, tween(1600, easing = FastOutLinearInEasing))
         }
     }
     // The Lab saves before redrawing, so the saved tube matches what is on screen.
@@ -66,6 +67,9 @@ fun LiveTube(pattern: Int, drops: Int, fill: Float, doodle: String) {
     var picked by remember(pattern) { mutableIntStateOf(-1) }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (drops < SLOTS) Surface(color = Color.White, shape = RoundedCornerShape(16.dp, 16.dp, 16.dp, 0.dp)) {
+            Text("Go ahead, slip it in...", Modifier.padding(12.dp, 8.dp), color = Color.Black)
+        }
         Row {
             Box(
                 Modifier.size(140.dp, 240.dp)
@@ -92,12 +96,14 @@ fun LiveTube(pattern: Int, drops: Int, fill: Float, doodle: String) {
                         drawCircle(Color.White.copy(alpha = 1f - s), s * size.width * .6f, surface)
                     }
                 }
-                if (fall.value < .75f) Text(doodle, Modifier.offset(y = (fall.value * 240f * (1 - fill)).dp), style = MaterialTheme.typography.headlineMedium)
+                if (fall.value < .8f) Row(Modifier.offset(y = (fall.value * 240f * (1 - fill)).dp)) {
+                    words(list.lastOrNull()?.getString("words") ?: "").forEach { Sketch(it, Modifier.size(44.dp)) }
+                }
             }
             Column(Modifier.height(240.dp).verticalScroll(rememberScrollState())) {
                 list.forEachIndexed { i, d ->
                     val first = words(d.getString("words")).firstOrNull() ?: ""
-                    TextButton({ picked = if (picked == i) -1 else i }) { Text(doodle(first)) }
+                    TextButton({ picked = if (picked == i) -1 else i }) { Sketch(first, Modifier.size(40.dp)) }
                 }
             }
         }
@@ -106,6 +112,7 @@ fun LiveTube(pattern: Int, drops: Int, fill: Float, doodle: String) {
             val top = change.indices.maxByOrNull { abs(change[it]) } ?: 0
             val stat = listOf("Volatility", "Mass", "Mutation", "Color", "Aggression", "Anomaly")[top]
             val amount = change[top].roundToInt()
+            Row { words(d.getString("words")).forEach { Sketch(it, Modifier.size(96.dp).padding(2.dp)) } }
             Text("Contributed by ${d.getString("by")} • $stat ${if (amount > 0) "+" else ""}$amount")
         }
     }
