@@ -2,11 +2,7 @@ package com.fkbuddies.app
 
 import android.app.*
 import android.content.*
-import android.os.Build
-import android.os.Bundle
 import android.util.Base64
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,42 +20,11 @@ import java.util.zip.CRC32
 
 fun today() = LocalDate.now().toString()
 
-class HubActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
-        setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.fillMaxSize()) {
-                    var tools by remember { mutableStateOf(false) }
-                    Column(Modifier.safeDrawingPadding()) {
-                        TextButton({ tools = !tools }) { Text(if (tools) "BACK TO LAB" else "PAIR • VAULT • BACKUP") }
-                        if (tools) Tools(this@HubActivity) else App(this@HubActivity)
-                    }
-                }
-            }
-        }
-    }
-
-    // Schedule a local alert for each incubating tube when the app is left.
-    override fun onStop() {
-        super.onStop()
-        val saved = getSharedPreferences("vault", 0).getString("s", null) ?: return
-        val inc = JSONObject(saved).getJSONArray("inc")
-        val alarms = getSystemService(AlarmManager::class.java)
-        for (i in 0 until inc.length()) {
-            val left = HATCH_MS - inc.getJSONObject(i).optLong("done")
-            if (left > 0) alarms.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + left,
-                PendingIntent.getBroadcast(this, i, Intent(this, HatchAlarm::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-        }
-    }
-}
-
 class HatchAlarm : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("hatch", "Hatching", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(context, 0, Intent(context, HubActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         manager.notify(1, Notification.Builder(context, "hatch").setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Your tube is cracking").setContentIntent(open).setAutoCancel(true).build())
     }
@@ -80,7 +45,7 @@ fun Tools(context: Context) {
     var state by remember { mutableStateOf(load()) }
     var version by remember { mutableIntStateOf(0) }
     var input by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
     var words by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     val clip = LocalClipboardManager.current
@@ -101,6 +66,7 @@ fun Tools(context: Context) {
         if (code.startsWith("FBT|")) {
             OutlinedTextField(name, { name = it.take(20) }, label = { Text("Your name") }, singleLine = true)
             OutlinedTextField(words, { words = it.take(74) }, label = { Text("Up to 3 words") }, singleLine = true)
+            Row { words(words).forEach { Sketch(it, Modifier.size(96.dp).padding(2.dp)) } }
             Button({
                 val data = Base64.encodeToString((name.ifBlank { "Buddy" } + "\n" + words(words).joinToString(" ")).toByteArray(), Base64.NO_WRAP or Base64.URL_SAFE)
                 val body = "FBD|" + code.substringAfter("|") + "|" + data
@@ -123,6 +89,7 @@ fun Tools(context: Context) {
                         }
                         require(used < 3) { "$by has used 3 drops today. Add this code tomorrow." }
                         drops.put(JSONObject().put("by", by.trim()).put("words", w).put("code", code).put("day", today()))
+                        recordBuddy(state, by.trim())
                         save()
                         "Drop added"
                     } else {
@@ -137,6 +104,7 @@ fun Tools(context: Context) {
             }, enabled = code.isNotEmpty()) { Text("ADD DROP / RESTORE BACKUP") }
         }
         Text(msg)
+        BuddyList(state, version, { save() }) { send("FBT|" + tube.getString("id")) }
         OutlinedButton({ send(state.toString()) }) { Text("EXPORT BACKUP") }
 
         Text("VAULT", style = MaterialTheme.typography.titleLarge)
