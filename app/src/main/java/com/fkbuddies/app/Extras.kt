@@ -2,7 +2,6 @@ package com.fkbuddies.app
 
 import android.app.*
 import android.content.*
-import android.util.Base64
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,7 +15,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.util.UUID
-import java.util.zip.CRC32
 
 fun today() = LocalDate.now().toString()
 
@@ -29,8 +27,6 @@ class HatchAlarm : BroadcastReceiver() {
             .setContentTitle("Your tube is cracking").setContentIntent(open).setAutoCancel(true).build())
     }
 }
-
-private fun checksum(s: String) = CRC32().apply { update(s.toByteArray()) }.value.toString(16)
 
 @Composable
 fun Tools(context: Context) {
@@ -54,10 +50,12 @@ fun Tools(context: Context) {
         clip.setText(AnnotatedString(text))
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Send"))
     }
+    fun receive(code: String): String = runCatching { addDrop(state, code); save(); "Drop added" }.getOrElse { it.message ?: "Not a valid code" }
 
     val refresh = version
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
         val tube = state.getJSONObject("tube")
+        BluetoothPanel(context, name, tube.getString("id")) { receive(it) }
         Text("PLAY APART", style = MaterialTheme.typography.titleLarge)
         Text("1. Send your invite. 2. Your buddy pastes it below, types words and sends the drop code back. 3. Paste that code below. 3 drops per player per day.")
         Button({ send("FBT|" + tube.getString("id")) }) { Text("SEND MY INVITE") }
@@ -67,40 +65,23 @@ fun Tools(context: Context) {
             OutlinedTextField(name, { name = it.take(20) }, label = { Text("Your name") }, singleLine = true)
             OutlinedTextField(words, { words = it.take(74) }, label = { Text("Up to 3 words") }, singleLine = true)
             Row { words(words).forEach { Sketch(it, Modifier.size(96.dp).padding(2.dp)) } }
-            Button({
-                val data = Base64.encodeToString((name.ifBlank { "Buddy" } + "\n" + words(words).joinToString(" ")).toByteArray(), Base64.NO_WRAP or Base64.URL_SAFE)
-                val body = "FBD|" + code.substringAfter("|") + "|" + data
-                send(body + "|" + checksum(body))
-            }, enabled = words(words).isNotEmpty()) { Text("SEND MY DROP") }
+            Button({ send(makeDrop(code, name, words)) }, enabled = words(words).isNotEmpty()) { Text("SEND MY DROP") }
         } else {
             Button({
-                msg = runCatching {
-                    if (code.startsWith("FBD|")) {
-                        val p = code.split("|")
-                        val drops = tube.getJSONArray("drops")
-                        require(p.size == 4 && checksum(p.take(3).joinToString("|")) == p[3]) { "Code is damaged" }
-                        require(p[1] == tube.getString("id")) { "That code is for another tube" }
-                        require(drops.length() < SLOTS) { "Tube is full" }
-                        require((0 until drops.length()).none { drops.getJSONObject(it).optString("code") == code }) { "Already added" }
-                        val (by, w) = String(Base64.decode(p[2], Base64.URL_SAFE)).split("\n", limit = 2)
-                        val used = (0 until drops.length()).count {
-                            val d = drops.getJSONObject(it)
-                            d.optString("day") == today() && d.optString("by").equals(by.trim(), true)
-                        }
-                        require(used < 3) { "$by has used 3 drops today. Add this code tomorrow." }
-                        drops.put(JSONObject().put("by", by.trim()).put("words", w).put("code", code).put("day", today()))
-                        recordBuddy(state, by.trim())
-                        save()
-                        "Drop added"
-                    } else {
+                if (code.startsWith("FBD|")) {
+                    msg = receive(code)
+                    if (msg == "Drop added") input = ""
+                } else {
+                    msg = runCatching {
                         val restored = JSONObject(code)
                         restored.getJSONObject("tube").getJSONArray("drops")
                         restored.getJSONArray("inc"); restored.getJSONArray("cards")
                         state = restored
                         save()
+                        input = ""
                         "Backup restored"
-                    }
-                }.onSuccess { input = "" }.getOrElse { it.message ?: "Not a valid code" }
+                    }.getOrElse { "Not a valid code" }
+                }
             }, enabled = code.isNotEmpty()) { Text("ADD DROP / RESTORE BACKUP") }
         }
         Text(msg)
