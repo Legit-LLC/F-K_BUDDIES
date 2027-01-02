@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import kotlin.math.*
 
-private val tiers = listOf("Standard", "Mutated", "Unstable", "Apex", "Defect")
-private val tierColors = listOf(Color.LightGray, Color(0xFF39FF14), Color(0xFFB04CFF), Color(0xFFFFD700), Color(0xFFFF1744))
+internal val tiers = listOf("Standard", "Mutated", "Unstable", "Apex", "Defect")
+internal val tierColors = listOf(Color.LightGray, Color(0xFF39FF14), Color(0xFFB04CFF), Color(0xFFFFD700), Color(0xFFFF1744))
 
 @Composable
 fun Collection(state: JSONObject, version: Int) {
@@ -61,7 +61,7 @@ fun Collection(state: JSONObject, version: Int) {
 
 /** Offline portrait: MAS = size, MUT = eyes, AGG = spikes, COL = hue, ANO = floating bits. */
 @Composable
-private fun Creature(raw: List<Float>) {
+internal fun Creature(raw: List<Float>) {
     val v = raw.map { it.coerceIn(0f, 255f) / 255f }
     Canvas(Modifier.size(200.dp)) {
         val r = size.width * (.18f + v[1] * .18f)

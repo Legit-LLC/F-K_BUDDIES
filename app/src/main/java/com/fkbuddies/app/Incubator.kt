@@ -3,16 +3,23 @@ package com.fkbuddies.app
 import android.media.ToneGenerator
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,13 +27,78 @@ import kotlin.math.*
 
 @Composable
 fun Incubator(state: JSONObject, version: Int, save: () -> Unit) {
+    var hatched by remember { mutableStateOf<JSONObject?>(null) }
     val inc = state.getJSONArray("inc")
     Text("SLOTS IN USE: ${inc.length()} of $INCUBATOR_SLOTS")
     if (inc.length() == 0) Text("Incubator empty. Fill a tube in the LAB.")
     inc.objects().forEach { t ->
         key(t.getString("id")) {
-            IncubatorSlot(state, t, version, save)
+            IncubatorSlot(state, t, version, save) { hatched = it }
             HorizontalDivider()
+        }
+    }
+    hatched?.let { card -> HatchReveal(card) { hatched = null } }
+}
+
+/** Glass shatters, the screen flashes the rarity color, then the card slams in. */
+@Composable
+private fun HatchReveal(card: JSONObject, close: () -> Unit) {
+    val view = LocalView.current
+    val v = card.vectors()
+    val tier = rarity(v)
+    val color = tierColors[tiers.indexOf(tier)]
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { anim.animateTo(1f, tween(3000, easing = LinearEasing)) }
+    LaunchedEffect(Unit) {
+        delay(1900)
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        beep(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD)
+    }
+    val p = anim.value
+    val slam = ((p - .4f) / .25f).coerceIn(0f, 1f)
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            if (slam > 0f) Card(
+                modifier = Modifier.padding(24.dp).graphicsLayer {
+                    val scale = 2.5f - 1.5f * slam
+                    scaleX = scale
+                    scaleY = scale
+                    rotationZ = -25f * (1 - slam)
+                    alpha = slam
+                },
+                border = BorderStroke(4.dp, color)
+            ) {
+                Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(speciesName(v, card.getInt("n")), style = MaterialTheme.typography.headlineMedium)
+                    Text(tier.uppercase(), color = color)
+                    Creature(v)
+                    Button(close) { Text("KEEP SPECIMEN") }
+                }
+            }
+            // Drawn on top; a Canvas does not block taps on the button.
+            Canvas(Modifier.fillMaxSize()) {
+                val burst = p / .4f
+                if (burst < 1f) repeat(40) { i ->
+                    val angle = i * 2.4f
+                    val d = burst * size.height * (.25f + (i % 5) * .1f)
+                    val at = center + Offset(cos(angle) * d, sin(angle) * d)
+                    val s = 20f + i % 4 * 14
+                    val shard = Path().apply {
+                        moveTo(at.x, at.y - s)
+                        lineTo(at.x + s * .6f, at.y + s * .5f)
+                        lineTo(at.x - s * .4f, at.y + s * .2f)
+                        close()
+                    }
+                    drawPath(shard, Color.White.copy(alpha = 1f - burst))
+                }
+                if (p > .25f && p < .6f) drawRect(color.copy(alpha = 1f - abs(p - .4f) / .2f))
+                val fall = (p - .6f) / .4f
+                if (fall > 0f && fall < 1f) repeat(60) { i ->
+                    val x = size.width * ((i * .618f) % 1f)
+                    val y = size.height * (fall * (1f + (i % 4) * .3f) - (i % 7) * .05f)
+                    drawRect(if (i % 2 == 0) color else Color(0xFF39FF14), Offset(x, y), Size(12f, 20f), alpha = 1f - fall)
+                }
+            }
         }
     }
 }
@@ -84,7 +156,7 @@ private fun clue(v: List<Float>, day: Int): String {
 }
 
 @Composable
-private fun IncubatorSlot(state: JSONObject, t: JSONObject, version: Int, save: () -> Unit) {
+private fun IncubatorSlot(state: JSONObject, t: JSONObject, version: Int, save: () -> Unit, onHatch: (JSONObject) -> Unit) {
     val view = LocalView.current
     var cracks by remember { mutableIntStateOf(0) }
     var scanning by remember { mutableStateOf(false) }
@@ -122,7 +194,9 @@ private fun IncubatorSlot(state: JSONObject, t: JSONObject, version: Int, save: 
             } else {
                 beep(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD)
                 val recipe = t.getJSONArray("drops").objects().joinToString("\n") { it.getString("by") + ": " + it.getString("words") }
-                state.getJSONArray("cards").put(JSONObject().put("n", t.getInt("n")).put("v", JSONArray(v.map { it.toDouble() })).put("recipe", recipe).put("date", today()))
+                val card = JSONObject().put("n", t.getInt("n")).put("v", JSONArray(v.map { it.toDouble() })).put("recipe", recipe).put("date", today())
+                state.getJSONArray("cards").put(card)
+                onHatch(card)
                 val inc = state.getJSONArray("inc")
                 val i = inc.objects().indexOfFirst { it === t }
                 if (i >= 0) inc.remove(i)
