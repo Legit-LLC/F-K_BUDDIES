@@ -155,6 +155,10 @@ private fun clue(v: List<Float>, day: Int): String {
     return if (v[i] >= 128) high else low
 }
 
+/** Clashing drops: Anomaly above 240 and two drops pulling one stat hard in opposite directions. */
+private fun clash(v: List<Float>, changes: List<List<Float>>) =
+    v[5] > 240 && (0..4).any { i -> changes.any { it[i] > 14 } && changes.any { it[i] < -14 } }
+
 @Composable
 private fun IncubatorSlot(state: JSONObject, t: JSONObject, version: Int, save: () -> Unit, onHatch: (JSONObject) -> Unit) {
     val view = LocalView.current
@@ -169,8 +173,11 @@ private fun IncubatorSlot(state: JSONObject, t: JSONObject, version: Int, save: 
     val done = t.optLong("done")
     val left = (HATCH_MS - done).coerceAtLeast(0) / 1000
     val day = (done / 86_400_000L).toInt().coerceAtMost(2)
+    val changes = t.getJSONArray("drops").objects().map { delta(it.getString("words"), t.getString("id")) }
     var v = baseVectors(t.getInt("pattern"))
-    t.getJSONArray("drops").objects().forEach { d -> v = v.zip(delta(d.getString("words"), t.getString("id"))) { a, b -> a + b } }
+    changes.forEach { c -> v = v.zip(c) { a, b -> a + b } }
+    // A clash warps the stats outward until the creature is a Defect.
+    if (clash(v, changes)) while (rarity(v) != "Defect") v = v.map { 128 + (it - 128) * 1.15f }
     Text("TUBE #${t.getInt("n")} • " + listOf("Day 1: Settling", "Day 2: Gestating", "Day 3: Critical")[day])
     val shake = if (cracks > 0) (if (cracks % 2 == 0) -10 else 10) * cracks else if (day == 2 && left % 4 == 0L) 6 else 0
     Box(Modifier.offset(x = shake.dp)) { StageTube(t.getInt("pattern"), t.getJSONArray("drops").length(), day) }

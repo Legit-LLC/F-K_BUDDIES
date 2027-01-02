@@ -25,17 +25,26 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** The tube plus chat bubble, lean, tap ripple, drop-in drawings and ingredient chips. */
+/** The tube plus chat bubble, lean, tap ripple, drop-in drawings, sounds and ingredient chips. */
 @Composable
 fun LiveTube(pattern: Int, drops: Int, fill: Float, doodle: String) {
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("vault", 0) }
+    // Bubbling stops by itself when the app is not in front.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay((500L..1600L).random())
+            if (view.hasWindowFocus() && prefs.getBoolean("sound", true)) playAmbient(bubble)
+        }
+    }
     var lean by remember { mutableFloatStateOf(0f) }
     DisposableEffect(Unit) {
         val sensors = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -61,7 +70,7 @@ fun LiveTube(pattern: Int, drops: Int, fill: Float, doodle: String) {
     }
     // The Lab saves before redrawing, so the saved tube matches what is on screen.
     val tube = remember(drops, pattern) {
-        context.getSharedPreferences("vault", 0).getString("s", null)?.let { JSONObject(it).getJSONObject("tube") }
+        prefs.getString("s", null)?.let { JSONObject(it).getJSONObject("tube") }
     }
     val list = tube?.getJSONArray("drops")?.let { a -> List(a.length()) { a.getJSONObject(it) } } ?: emptyList()
     var picked by remember(pattern) { mutableIntStateOf(-1) }
@@ -78,6 +87,7 @@ fun LiveTube(pattern: Int, drops: Int, fill: Float, doodle: String) {
                         detectTapGestures {
                             tap = it
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            if (prefs.getBoolean("sound", true)) play(clink)
                             scope.launch { ripple.snapTo(0f); ripple.animateTo(1f, tween(600)) }
                         }
                     },
