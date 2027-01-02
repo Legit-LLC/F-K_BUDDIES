@@ -49,6 +49,7 @@ fun Collection(state: JSONObject, version: Int) {
                         Text("Tube #${c.getInt("n")} • Hatched ${c.optString("date", "unknown")} • DNA $dna")
                         val recipe = c.getString("recipe")
                         Text(if (hide) recipe.lines().joinToString("\n") { it.substringBefore(":") + ": ███" } else recipe)
+                        Text(labReport(v), style = MaterialTheme.typography.bodySmall)
                     } else {
                         Creature(v)
                         Text(listOf("VOL", "MAS", "MUT", "COL", "AGG", "ANO").zip(v) { n, x -> "$n ${x.toInt()}" }.joinToString("  "), style = MaterialTheme.typography.labelSmall)

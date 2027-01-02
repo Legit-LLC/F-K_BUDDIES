@@ -1,8 +1,7 @@
 # Remaining features
 
-Done: 1 (doodle keywords), 2 (500 ooze patterns), 3 (tap, drop-in, tilt), 4 (ingredient chips), 5 (three incubator slots), 6 (vitals clues and visual stages), 7 (hatch shatter, flash, card slam)
+Done: 1 (doodle keywords), 2 (500 ooze patterns), 3 (tap, drop-in, tilt), 4 (ingredient chips), 5 (three incubator slots), 6 (vitals clues and visual stages), 7 (hatch shatter, flash, card slam), 8 (trait-table lab report)
 
-8. Lab report from the full trait table
 9. Save card as image
 10. Bottom tabs, partner status, settings
 11. Buddy list

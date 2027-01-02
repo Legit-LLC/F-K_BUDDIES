@@ -67,15 +67,6 @@ class HatchAlarm : BroadcastReceiver() {
 
 private fun checksum(s: String) = CRC32().apply { update(s.toByteArray()) }.value.toString(16)
 
-/** Lab report written on the phone from the stats only, never from the typed words. */
-fun labReport(v: List<Float>): String {
-    fun pick(x: Float, low: String, mid: String, high: String) = if (x < 96) low else if (x < 160) mid else high
-    return "Specimen is " + pick(v[1], "alarmingly thin", "of regrettable but average size", "too large for its jar") +
-        " and " + pick(v[0], "suspiciously calm", "prone to twitching", "vibrating through the bench") +
-        ". It " + pick(v[4], "wants a hug", "is planning something", "has bitten two interns") +
-        pick(v[5], ". Keep dry.", ". It glows when ignored.", ". Parts of it are not touching.")
-}
-
 @Composable
 fun Tools(context: Context) {
     val prefs = remember { context.getSharedPreferences("vault", 0) }
