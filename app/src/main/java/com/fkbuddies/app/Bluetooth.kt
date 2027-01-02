@@ -24,7 +24,9 @@ private val SERVICE = UUID.fromString("8f1d2c3a-5b7e-4c19-9a42-3d6b1e0f7a55")
 private fun checksum(s: String) = CRC32().apply { update(s.toByteArray()) }.value.toString(16)
 
 fun makeDrop(invite: String, name: String, raw: String): String {
-    val data = Base64.encodeToString((name.ifBlank { "Buddy" } + "\n" + words(raw).joinToString(" ")).toByteArray(), Base64.NO_WRAP or Base64.URL_SAFE)
+    // The random tag lets the same words be sent again, while a pasted-twice code is still refused.
+    val text = name.ifBlank { "Buddy" } + "\n" + words(raw).joinToString(" ") + "\n" + UUID.randomUUID().toString().take(8)
+    val data = Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP or Base64.URL_SAFE)
     val body = "FBD|" + invite.substringAfter("|") + "|" + data
     return body + "|" + checksum(body)
 }
@@ -39,9 +41,10 @@ fun addDrop(state: JSONObject, code: String) {
     require(drops.length() < SLOTS) { "Tube is full" }
     val all = List(drops.length()) { drops.getJSONObject(it) }
     require(all.none { it.optString("code") == code }) { "Already added" }
-    val (rawName, raw) = String(Base64.decode(p[2], Base64.URL_SAFE)).split("\n", limit = 2)
-    val by = rawName.trim().take(20)
-    val recipe = words(raw).joinToString(" ")
+    val parts = String(Base64.decode(p[2], Base64.URL_SAFE)).split("\n")
+    require(parts.size >= 2) { "Code is damaged" }
+    val by = parts[0].trim().take(20)
+    val recipe = words(parts[1]).joinToString(" ")
     require(recipe.isNotEmpty()) { "No words in that drop" }
     require(all.count { it.optString("day") == today() && it.optString("by").equals(by, true) } < 3) { "$by has used 3 drops today" }
     drops.put(JSONObject().put("by", by).put("words", recipe).put("code", code).put("day", today()))
