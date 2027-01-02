@@ -11,7 +11,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import kotlin.math.*
@@ -21,6 +23,7 @@ internal val tierColors = listOf(Color.LightGray, Color(0xFF39FF14), Color(0xFFB
 
 @Composable
 fun Collection(state: JSONObject, version: Int) {
+    val context = LocalContext.current
     var filter by remember { mutableStateOf("All") }
     var rarest by remember { mutableStateOf(false) }
     var hide by remember { mutableStateOf(false) }
@@ -54,30 +57,33 @@ fun Collection(state: JSONObject, version: Int) {
                         Creature(v)
                         Text(listOf("VOL", "MAS", "MUT", "COL", "AGG", "ANO").zip(v) { n, x -> "$n ${x.toInt()}" }.joinToString("  "), style = MaterialTheme.typography.labelSmall)
                     }
+                    TextButton({ saveCardImage(context, c) }) { Text("SAVE & SHARE IMAGE") }
                 }
             }
         }
     }
 }
 
-/** Offline portrait: MAS = size, MUT = eyes, AGG = spikes, COL = hue, ANO = floating bits. */
 @Composable
 internal fun Creature(raw: List<Float>) {
+    Canvas(Modifier.size(200.dp)) { drawCreature(raw) }
+}
+
+/** Offline portrait: MAS = size, MUT = eyes, AGG = spikes, COL = hue, ANO = floating bits. */
+internal fun DrawScope.drawCreature(raw: List<Float>) {
     val v = raw.map { it.coerceIn(0f, 255f) / 255f }
-    Canvas(Modifier.size(200.dp)) {
-        val r = size.width * (.18f + v[1] * .18f)
-        val color = Color.hsv(v[3] * 330, .75f, .9f)
-        fun ring(a: Double, d: Float) = center + Offset(cos(a).toFloat() * d, sin(a).toFloat() * d)
-        val spikes = 5 + (v[0] * 12).toInt()
-        repeat(spikes) { drawLine(color, center, ring(it * 2 * PI / spikes, r * (1 + v[4] * .6f)), 8f) }
-        drawCircle(color, r)
-        val eyes = 1 + (v[2] * 5).toInt()
-        repeat(eyes) {
-            val p = center + Offset((it - (eyes - 1) / 2f) * r * .32f, -r * .25f + it % 2 * r * .2f)
-            drawCircle(Color.White, r * .15f, p)
-            drawCircle(Color.Black, r * .07f, p)
-        }
-        drawArc(Color.Black, 10f, 160f, false, center + Offset(-r / 2, 0f), Size(r, r * .55f), style = Stroke(7f))
-        repeat((v[5] * 6).toInt()) { drawCircle(color.copy(alpha = .6f), 9f, ring(it * 1.9, r * 1.5f)) }
+    val r = size.width * (.18f + v[1] * .18f)
+    val color = Color.hsv(v[3] * 330, .75f, .9f)
+    fun ring(a: Double, d: Float) = center + Offset(cos(a).toFloat() * d, sin(a).toFloat() * d)
+    val spikes = 5 + (v[0] * 12).toInt()
+    repeat(spikes) { drawLine(color, center, ring(it * 2 * PI / spikes, r * (1 + v[4] * .6f)), 8f) }
+    drawCircle(color, r)
+    val eyes = 1 + (v[2] * 5).toInt()
+    repeat(eyes) {
+        val p = center + Offset((it - (eyes - 1) / 2f) * r * .32f, -r * .25f + it % 2 * r * .2f)
+        drawCircle(Color.White, r * .15f, p)
+        drawCircle(Color.Black, r * .07f, p)
     }
+    drawArc(Color.Black, 10f, 160f, false, center + Offset(-r / 2, 0f), Size(r, r * .55f), style = Stroke(7f))
+    repeat((v[5] * 6).toInt()) { drawCircle(color.copy(alpha = .6f), 9f, ring(it * 1.9, r * 1.5f)) }
 }
