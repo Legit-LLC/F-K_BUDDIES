@@ -1,8 +1,12 @@
 package com.fkbuddies.app
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
@@ -26,7 +30,21 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { App(this) } } }
+    }
+
+    // Schedule a local alert for each incubating tube when the app is left.
+    override fun onStop() {
+        super.onStop()
+        val saved = getSharedPreferences("vault", 0).getString("s", null) ?: return
+        val inc = JSONObject(saved).getJSONArray("inc")
+        val alarms = getSystemService(AlarmManager::class.java)
+        for (i in 0 until inc.length()) {
+            val left = HATCH_MS - inc.getJSONObject(i).optLong("done")
+            if (left > 0) alarms.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + left,
+                PendingIntent.getBroadcast(this, i, Intent(this, HatchAlarm::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        }
     }
 }
 
@@ -34,7 +52,8 @@ const val INCUBATOR_SLOTS = 3
 private const val DROPS_PER_DAY = 3
 private val reagents = listOf("moist", "angry", "toaster", "lava", "goblin", "pickle", "void", "frog", "static", "gravy", "tooth", "neon")
 private val tone by lazy { ToneGenerator(AudioManager.STREAM_MUSIC, 60) }
-internal fun beep(type: Int) { runCatching { tone.startTone(type, 120) } }
+private var soundOn = true
+internal fun beep(type: Int) { if (soundOn) runCatching { tone.startTone(type, 120) } }
 
 internal fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 internal fun JSONObject.vectors() = getJSONArray("v").let { a -> List(6) { a.getDouble(it).toFloat() } }
@@ -60,14 +79,29 @@ private fun tick(ctx: Context, t: JSONObject) {
 @Composable
 fun App(ctx: Context) {
     val prefs = remember { ctx.getSharedPreferences("vault", 0) }
-    val state = remember {
-        JSONObject(prefs.getString("s", null) ?: JSONObject().put("tube", newTube(1)).put("inc", JSONArray()).put("cards", JSONArray()).toString())
+    var tab by remember { mutableIntStateOf(0) }
+    // The Pair screen edits the save itself, so the save is re-read after leaving it.
+    var reload by remember { mutableIntStateOf(0) }
+    val state = remember(reload) {
+        val saved = prefs.getString("s", null)
+            ?: JSONObject().put("tube", newTube(1)).put("inc", JSONArray()).put("cards", JSONArray()).toString()
+                .also { prefs.edit().putString("s", it).apply() }
+        JSONObject(saved)
     }
     var version by remember { mutableIntStateOf(0) }
-    var tab by remember { mutableIntStateOf(0) }
+    var settings by remember { mutableStateOf(false) }
+    var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
+    var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
+    var player by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
+    soundOn = sound
+    LocalView.current.isHapticFeedbackEnabled = haptics
     fun save() { prefs.edit().putString("s", state.toString()).apply(); version++ }
-    LaunchedEffect(Unit) {
-        while (true) {
+    fun go(next: Int) {
+        if (tab == 1 && next != 1) reload++
+        tab = next
+    }
+    LaunchedEffect(state, tab == 1) {
+        while (tab != 1) {
             val inc = state.getJSONArray("inc").objects()
             inc.forEach { tick(ctx, it) }
             if (inc.isNotEmpty()) save()
@@ -75,25 +109,59 @@ fun App(ctx: Context) {
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        TabRow(tab) {
-            listOf("LAB", "INCUBATOR", "COLLECTION").forEachIndexed { i, s -> Tab(tab == i, { tab = i }, text = { Text(s) }) }
+        val refresh = version
+        val buddy = state.getJSONObject("tube").getJSONArray("drops").objects().lastOrNull { it.has("code") }?.getString("by")
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            TextButton({ settings = true }) { Text("⚙️ SETTINGS") }
+            TextButton({ go(1) }) { Text(if (buddy != null) "LAST BUDDY: $buddy" else "NO BUDDY YET • PAIR") }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            when (tab) {
-                0 -> Lab(state, version) { save() }
-                1 -> Incubator(state, version) { save() }
-                else -> Collection(state, version)
+        Box(Modifier.weight(1f)) {
+            if (tab == 1) Tools(ctx)
+            else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+                key(state) {
+                    when (tab) {
+                        0 -> Lab(state, version, player) { save() }
+                        2 -> Incubator(state, version) { save() }
+                        else -> Collection(state, version)
+                    }
+                }
+            }
+        }
+        NavigationBar {
+            listOf("🧪" to "LAB", "🤝" to "PAIR", "🥚" to "INCUBATOR", "🗂️" to "VAULT").forEachIndexed { i, (icon, label) ->
+                NavigationBarItem(tab == i, { go(i) }, { Text(icon) }, label = { Text(label) })
             }
         }
     }
+    if (settings) AlertDialog(
+        onDismissRequest = { settings = false },
+        confirmButton = { TextButton({ settings = false }) { Text("DONE") } },
+        title = { Text("Settings") },
+        text = {
+            Column {
+                OutlinedTextField(player, { player = it.take(20); prefs.edit().putString("name", player).apply() }, label = { Text("Your name") }, singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(sound, { sound = it; prefs.edit().putBoolean("sound", it).apply() })
+                    Text("  Sound")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(haptics, { haptics = it; prefs.edit().putBoolean("haptics", it).apply() })
+                    Text("  Vibration")
+                }
+                TextButton({
+                    ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                }) { Text("NOTIFICATION PERMISSIONS") }
+            }
+        }
+    )
 }
 
 @Composable
-private fun Lab(state: JSONObject, version: Int, save: () -> Unit) {
+private fun Lab(state: JSONObject, version: Int, player: String, save: () -> Unit) {
     val tube = state.getJSONObject("tube")
     val drops = tube.getJSONArray("drops")
     val view = LocalView.current
-    var name by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(player) }
     var text by remember { mutableStateOf("") }
     fun left(by: String) = DROPS_PER_DAY - drops.objects().count { it.optString("day") == today() && it.optString("by").equals(by, true) }
     fun drop(by: String, recipe: String) {
