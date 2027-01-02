@@ -4,7 +4,6 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
@@ -26,6 +25,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import kotlin.math.sqrt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,9 +51,16 @@ class MainActivity : ComponentActivity() {
 const val INCUBATOR_SLOTS = 3
 private const val DROPS_PER_DAY = 3
 private val reagents = listOf("moist", "angry", "toaster", "lava", "goblin", "pickle", "void", "frog", "static", "gravy", "tooth", "neon")
-private val tone by lazy { ToneGenerator(AudioManager.STREAM_MUSIC, 60) }
 private var soundOn = true
-internal fun beep(type: Int) { if (soundOn) runCatching { tone.startTone(type, 120) } }
+
+/** The tone constants only name which effect to play. */
+internal fun beep(type: Int) {
+    if (soundOn) play(when (type) {
+        ToneGenerator.TONE_PROP_ACK -> crack
+        ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD -> shatter
+        else -> geiger
+    })
+}
 
 internal fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 internal fun JSONObject.vectors() = getJSONArray("v").let { a -> List(6) { a.getDouble(it).toFloat() } }
@@ -138,7 +145,7 @@ fun App(ctx: Context) {
         confirmButton = { TextButton({ settings = false }) { Text("DONE") } },
         title = { Text("Settings") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(player, { player = it.take(20); prefs.edit().putString("name", player).apply() }, label = { Text("Your name") }, singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(sound, { sound = it; prefs.edit().putBoolean("sound", it).apply() })
@@ -151,6 +158,7 @@ fun App(ctx: Context) {
                 TextButton({
                     ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
                 }) { Text("NOTIFICATION PERMISSIONS") }
+                if (BuildConfig.DEBUG && tab != 1) DebugTools(state, version) { save() }
             }
         }
     )
@@ -168,7 +176,7 @@ private fun Lab(state: JSONObject, version: Int, player: String, save: () -> Uni
         if (left(by) <= 0 || drops.length() >= SLOTS) return
         drops.put(JSONObject().put("by", by).put("words", recipe).put("day", today()))
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        beep(ToneGenerator.TONE_PROP_BEEP)
+        if (soundOn) play(plop)
         save()
     }
     val last = if (drops.length() == 0) "" else words(drops.getJSONObject(drops.length() - 1).getString("words")).joinToString("") { doodle(it) }
@@ -183,7 +191,8 @@ private fun Lab(state: JSONObject, version: Int, player: String, save: () -> Uni
         if (words(text).isNotEmpty()) {
             val h = sha(words(text).joinToString(" ") + ":" + tube.getString("id"))
             val kind = listOf("Colloid", "Chitin", "Flux", "Prion", "Spore", "Vortex")[h[2] % 6]
-            Text("Resulting Mutagen: #${(h[0] * 256 + h[1]) % 1000} ($kind)")
+            val punch = sqrt(delta(text, tube.getString("id")).sumOf { (it * it).toDouble() }).toInt().coerceIn(1, 99)
+            Text("Resulting Mutagen: #${(h[0] * 256 + h[1]) % 1000} ($kind • Rarity +$punch)")
         }
         Button({
             drop(who, words(text).joinToString(" "))

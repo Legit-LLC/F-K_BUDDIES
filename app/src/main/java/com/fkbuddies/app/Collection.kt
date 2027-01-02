@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,59 +15,86 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import org.json.JSONObject
 import kotlin.math.*
 
 internal val tiers = listOf("Standard", "Mutated", "Unstable", "Apex", "Defect")
 internal val tierColors = listOf(Color.LightGray, Color(0xFF39FF14), Color(0xFFB04CFF), Color(0xFFFFD700), Color(0xFFFF1744))
+private val sorts = listOf("NEWEST", "RAREST", "TUBE #", "CONTRIBUTOR")
 
 @Composable
 fun Collection(state: JSONObject, version: Int) {
-    val context = LocalContext.current
     var filter by remember { mutableStateOf("All") }
-    var rarest by remember { mutableStateOf(false) }
-    var hide by remember { mutableStateOf(false) }
+    var sort by remember { mutableIntStateOf(0) }
+    var open by remember { mutableStateOf<JSONObject?>(null) }
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
         (listOf("All") + tiers).forEach { f -> FilterChip(filter == f, { filter = f }, { Text(f) }) }
     }
-    Row {
-        TextButton({ rarest = !rarest }) { Text(if (rarest) "SORT: RAREST" else "SORT: NEWEST") }
-        TextButton({ hide = !hide }) { Text(if (hide) "SHOW WORDS" else "HIDE WORDS") }
-    }
+    TextButton({ sort = (sort + 1) % sorts.size }) { Text("SORT: ${sorts[sort]}") }
     var cards = state.getJSONArray("cards").objects().reversed()
     if (filter != "All") cards = cards.filter { rarity(it.vectors()) == filter }
-    if (rarest) cards = cards.sortedByDescending { tiers.indexOf(rarity(it.vectors())) }
+    cards = when (sort) {
+        1 -> cards.sortedByDescending { tiers.indexOf(rarity(it.vectors())) }
+        2 -> cards.sortedBy { it.getInt("n") }
+        3 -> cards.sortedBy { it.getString("recipe").substringBefore(":").lowercase() }
+        else -> cards
+    }
     if (cards.isEmpty()) Text("No specimens here yet.")
-    cards.forEach { c ->
-        key(c.getInt("n")) {
-            val v = c.vectors()
-            val tier = rarity(v)
-            var back by remember { mutableStateOf(false) }
-            Card(onClick = { back = !back }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(3.dp, tierColors[tiers.indexOf(tier)])) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(speciesName(v, c.getInt("n")), style = MaterialTheme.typography.titleLarge)
-                    Text(tier.uppercase(), color = tierColors[tiers.indexOf(tier)])
-                    if (back) {
-                        val dna = sha(v.joinToString() + c.getInt("n")).take(6).joinToString("") { "%02X".format(it) }
-                        Text("Tube #${c.getInt("n")} • Hatched ${c.optString("date", "unknown")} • DNA $dna")
-                        val recipe = c.getString("recipe")
-                        Text(if (hide) recipe.lines().joinToString("\n") { it.substringBefore(":") + ": ███" } else recipe)
-                        Text(labReport(v), style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        Creature(v)
-                        Text(listOf("VOL", "MAS", "MUT", "COL", "AGG", "ANO").zip(v) { n, x -> "$n ${x.toInt()}" }.joinToString("  "), style = MaterialTheme.typography.labelSmall)
+    cards.chunked(2).forEach { pair ->
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            pair.forEach { c ->
+                val v = c.vectors()
+                Card(onClick = { open = c }, modifier = Modifier.weight(1f), border = BorderStroke(3.dp, tierColors[tiers.indexOf(rarity(v))])) {
+                    Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Creature(v, 120.dp)
+                        Text(speciesName(v, c.getInt("n")))
+                        Text("#${c.getInt("n")} • ${rarity(v)}", style = MaterialTheme.typography.labelSmall)
                     }
-                    TextButton({ saveCardImage(context, c) }) { Text("SAVE & SHARE IMAGE") }
                 }
+            }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    open?.let { c -> Detail(c) { open = null } }
+}
+
+/** Full card. Tap it to flip to the lineage side. */
+@Composable
+private fun Detail(c: JSONObject, close: () -> Unit) {
+    val context = LocalContext.current
+    var back by remember { mutableStateOf(false) }
+    var hide by remember { mutableStateOf(false) }
+    val v = c.vectors()
+    val tier = rarity(v)
+    Dialog(onDismissRequest = close) {
+        Card(onClick = { back = !back }, border = BorderStroke(3.dp, tierColors[tiers.indexOf(tier)])) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(speciesName(v, c.getInt("n")), style = MaterialTheme.typography.titleLarge)
+                Text(tier.uppercase(), color = tierColors[tiers.indexOf(tier)])
+                if (back) {
+                    val dna = sha(v.joinToString() + c.getInt("n")).take(6).joinToString("") { "%02X".format(it) }
+                    Text("Tube #${c.getInt("n")} • Hatched ${c.optString("date", "unknown")} • DNA $dna")
+                    val recipe = c.getString("recipe")
+                    Text(if (hide) recipe.lines().joinToString("\n") { it.substringBefore(":") + ": ███" } else recipe)
+                    TextButton({ hide = !hide }) { Text(if (hide) "SHOW WORDS" else "HIDE WORDS") }
+                    Text(labReport(v), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Creature(v)
+                    Text(listOf("VOL", "MAS", "MUT", "COL", "AGG", "ANO").zip(v) { n, x -> "$n ${x.toInt()}" }.joinToString("  "), style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton({ saveCardImage(context, c) }) { Text("SAVE & SHARE IMAGE") }
+                TextButton(close) { Text("CLOSE") }
             }
         }
     }
 }
 
 @Composable
-internal fun Creature(raw: List<Float>) {
-    Canvas(Modifier.size(200.dp)) { drawCreature(raw) }
+internal fun Creature(raw: List<Float>, side: Dp = 200.dp) {
+    Canvas(Modifier.size(side)) { drawCreature(raw) }
 }
 
 /** Offline portrait: MAS = size, MUT = eyes, AGG = spikes, COL = hue, ANO = floating bits. */

@@ -1,9 +1,11 @@
 # Remaining features
 
-Done: 1 (doodle keywords), 2 (500 ooze patterns), 3 (tap, drop-in, tilt), 4 (ingredient chips), 5 (three incubator slots), 6 (vitals clues and visual stages), 7 (hatch shatter, flash, card slam), 8 (trait-table lab report), 9 (save card as image), 10 (bottom tabs, buddy status, settings), 11 (buddy list), 12 (Bluetooth drops between paired phones), 15 (drawn doodles, chat bubble)
+Done: 1-12, 15, 17 (rarity in preview), 18 (card grid and sorting), 19 (drop, vitals, crack and shatter sounds), 21 (testing tools)
 
 Dropped: 13 (Wi-Fi Direct), 14 (QR codes)
 
-16. Icon, store art, content rating, title
+16. Your icon, store art, content rating
+20. Extra Defect rule for clashing drops
+22. Bubbling loop and glass clink
 
 Left out (app is free and offline): AI portraits, backend server, shop.
